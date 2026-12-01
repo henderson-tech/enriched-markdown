@@ -142,8 +142,26 @@ void copyStringToPasteboard(NSString *string)
 #endif
 }
 
+// The HTML flavor is UTF-8, but importers (Messages, Notes, Mail) read HTML that does not declare its charset as
+// Windows-1252, so non-ASCII text pastes as mojibake. Full documents already declare it in their <head>.
+static NSDictionary<NSString *, id> *itemsDeclaringHTMLCharset(NSDictionary<NSString *, id> *items)
+{
+  NSData *html = items[kUTIHTML];
+  if (![html isKindOfClass:NSData.class])
+    return items;
+  NSData *doctype = [@"<!DOCTYPE" dataUsingEncoding:NSUTF8StringEncoding];
+  if (html.length >= doctype.length && [[html subdataWithRange:NSMakeRange(0, doctype.length)] isEqualToData:doctype])
+    return items;
+  NSMutableData *declared = [[@"<meta charset=\"UTF-8\">" dataUsingEncoding:NSUTF8StringEncoding] mutableCopy];
+  [declared appendData:html];
+  NSMutableDictionary<NSString *, id> *result = [items mutableCopy];
+  result[kUTIHTML] = declared;
+  return result;
+}
+
 void copyItemsToPasteboard(NSDictionary<NSString *, id> *items)
 {
+  items = itemsDeclaringHTMLCharset(items);
 #if !TARGET_OS_OSX
   [[UIPasteboard generalPasteboard] setItems:@[ items ]];
 #else
